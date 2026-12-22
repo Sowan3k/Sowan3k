@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draws the two pictures in the profile README out of text characters.
 
-    pip install pillow fonttools brotli
+    pip install pillow numpy fonttools brotli
     python3 tools/build_assets.py
 
 scene  a portrait in front of a rising red sun, over a slow sea, with birds and a boat
@@ -19,8 +19,11 @@ import pathlib
 import random
 import re
 
+import numpy as np
 from fontTools import subset
 from fontTools.ttLib import TTFont
+
+import scenery as sc
 
 TOOLS = pathlib.Path(__file__).resolve().parent
 OUT = TOOLS.parent / "assets"
@@ -31,11 +34,11 @@ ADVANCE = 0.6  # width of a JetBrains Mono character, in ems
 # GitHub's own colours. The tones are averaged from the photo.
 THEMES = {
     "dark": dict(
-        bg="#0d1117", text="#f0f6fc", muted="#9198a1", sun="#da3633", glint="#f85149", sea="#484f58", far="#30363d", stem="#196c2e", leaf="#2ea043", lamp="#d29922",
+        bg="#0d1117", text="#f0f6fc", muted="#9198a1", sun="#da3633", glint="#f85149", sea="#484f58", leaf="#358545", lamp="#d29922",
         tones=["#3a3b40", "#626368", "#8d8c91", "#bfbec3", "#eae9ed"],
     ),
     "light": dict(
-        bg="#ffffff", text="#1f2328", muted="#59636e", sun="#cf222e", glint="#cf222e", sea="#afb8c1", far="#d1d9e0", stem="#4ac26b", leaf="#1a7f37", lamp="#bf8700",
+        bg="#ffffff", text="#1f2328", muted="#59636e", sun="#cf222e", glint="#cf222e", sea="#afb8c1", leaf="#44834e", lamp="#bf8700",
         tones=["#bfbec3", "#a5a4a9", "#77767b", "#3a3b40", "#0c0c0e"],
     ),
 }
@@ -112,19 +115,6 @@ def sun(c, cx, cy, r, cw, ch):
     return f'<g class="sun" fill="{c["sun"]}">{"".join(out)}</g>'
 
 
-def picture(rows, size, x=0, y=0, cls="", fill=None):
-    """Plain ASCII art. x, y is the bottom left corner."""
-    return "".join(mono(x, y - (len(rows) - 1 - k) * size * 1.05, row, size, fill, cls) for k, row in enumerate(rows) if row.strip())
-
-
-LEAVES = (
-    ("  _,/", "=<-~-", "  `\\\\"),
-    (" .-~", "<=--.", "  \\\\ `"),
-    ("  //", "=<~", " `\\-."),
-)
-FLIP = str.maketrans("/\\<>`,", "\\/><,`")
-
-
 def hem(w, h, body, fade):
     """Fades drawings out at the sides, so leaves and fish are not cut by the picture's edge."""
     a = n(fade / w)
@@ -135,36 +125,26 @@ def hem(w, h, body, fade):
     return f'<g mask="url(#hem)">{body}</g>', defs
 
 
-def bamboo(c, stalks, seed):
-    """Stalks as (x, foot, height, letter size, near). Each leans in the wind from its foot."""
+def sway(name, x, foot, rng, bend=1.0):
+    """Leans a stem in the wind, from its foot."""
+    lean = rng.uniform(0.5, 1.0) * bend
+    return (
+        f".{name} {{ transform-origin: {n(x)}px {n(foot)}px; animation: {name} {n(rng.uniform(4.2, 7))}s ease-in-out -{n(rng.uniform(0, 7))}s infinite alternate; }} "
+        f"@keyframes {name} {{ from {{ transform: skewX({n(lean * 0.4)}deg); }} to {{ transform: skewX(-{n(lean * 1.4)}deg); }} }}"
+    )
+
+
+def bamboo(theme, stalks, foot, seed, cw=2.4, ch=4):
+    """Stems as (x, top, radius, mist). Each is its own painting, so each moves on its own."""
     rng = random.Random(seed)
     out, css = [], []
-    for i, (x, foot, height, size, near) in enumerate(stalks):
-        stem, leaf = (c["stem"], c["leaf"]) if near else (c["far"], c["far"])
-        step, adv = size * 1.05, size * ADVANCE
-        count, joint = int(height / step), rng.randint(5, 7)
-        first = rng.randint(1, joint)
-        body, side = [], rng.choice((0, 1))
-        for r in range(count):
-            y = foot - r * step
-            knot = r % joint == first % joint
-            body.append(mono(x, y, ("(=)" if knot else "| |") if near else ("+" if knot else "|"), size, stem))
-            if knot and r > count * 0.35:
-                side ^= 1
-                for right in ((0, 1) if rng.random() < 0.35 else (side,)):
-                    tuft = rng.choice(LEAVES)
-                    wide = max(map(len, tuft))
-                    if not right:
-                        tuft = [t.ljust(wide)[::-1].translate(FLIP) for t in tuft]
-                    left = x + (3 if near else 1) * adv if right else x - wide * adv
-                    body.append(picture(tuft, size, left, y + step, fill=leaf))
-        lean = rng.uniform(0.7, 1.5) * (1 if near else 0.7)
-        out.append(f'<g class="s{i}">{"".join(body)}</g>')
-        css.append(
-            f".s{i} {{ transform-origin: {n(x)}px {n(foot)}px; animation: s{i} {n(rng.uniform(3.6, 6.2))}s ease-in-out -{n(rng.uniform(0, 6))}s infinite alternate; }} "
-            f"@keyframes s{i} {{ from {{ transform: skewX({n(lean * 0.35)}deg); }} to {{ transform: skewX(-{n(lean * 1.5)}deg); }} }}"
-        )
-    return f'<g>{"".join(out)}</g>', "\n".join(css)
+    for i, (x, top, rad, fog) in enumerate(stalks):
+        wide = rad * 14 + 24
+        L = sc.Layer(wide * 2, foot - top)
+        sc.cane(L, wide, foot - top, 0, rad, sc.mist(theme, fog), rng)
+        out.append(f'<g class="s{i}">{L.text(theme, x - wide, top, cw, ch)}</g>')
+        css.append(sway(f"s{i}", x, foot, rng, 0.6 if fog > 0.4 else 1))
+    return "".join(out), "\n".join(css)
 
 
 def falling(c, count, box, drop, seed):
@@ -183,14 +163,17 @@ def falling(c, count, box, drop, seed):
     return f'<g fill="{c["leaf"]}">{"".join(out)}</g>', "\n".join(css)
 
 
-def leap(c, x, y, size):
-    """A fish that jumps out of the sea now and then."""
-    fish = mono(x - 2.5 * size * ADVANCE, y - 26, "><(('>", size)
+def leap(theme, x, y, size):
+    """A koi that jumps out of the sea now and then."""
+    L = sc.Layer(size * 1.1, size * 0.56)
+    for part in ("tail", "body"):
+        sc.koi(L, size * 0.09, size * 0.28, size, 5, part)
+    fish = L.text(theme, x - size / 2, y - 40, 1.5, 2.5)
     css = f"""
 .leap {{ opacity: 0; transform-origin: {n(x)}px {n(y + 8)}px; animation: leap 13s linear 9s infinite; }}
 @keyframes leap {{ 0% {{ opacity: 0; transform: rotate(-75deg); }} 1% {{ opacity: 1; }} 9% {{ opacity: 1; }} 10%, 100% {{ opacity: 0; transform: rotate(75deg); }} }}
 """
-    return f'<g class="leap" fill="{c["glint"]}">{fish}</g>', css
+    return f'<g class="leap">{fish}</g>', css
 
 
 def rise(r, hz, cy, w):
@@ -218,35 +201,46 @@ def flecks(c, cx, cy, r):
     return f'<g fill="{c["glint"]}">{"".join(out)}</g>', ".f { opacity: 0; }\n" + "\n".join(css)
 
 
-def birds(c, w, y, size):
+def birds(theme, w, y, size):
     """Five birds that cross the sky, then leave it empty for a while."""
+    poses = []
+    for lift in (1, 0.15, -0.8):
+        L = sc.Layer(size, size * 0.8)
+        sc.bird(L, size, size * 0.8, lift)
+        poses.append(L.text(theme, -size / 2, -size * 0.4, 1.1, 1.83, backed=False))
     out = []
-    for k, (dx, dy) in enumerate(((0, 0), (-19, -9), (-22, 8), (-39, -17), (-45, 15))):
-        up, down = (mono(dx, dy, s, size, cls=f"wing {v}") for s, v in (("v", "up"), ("-", "down")))
-        out.append(f'<g style="--d:-{n(k * 0.23)}s">{up}{down}</g>')
+    for k, (dx, dy, scale) in enumerate(((0, 0, 1), (-1.3, -0.5, 0.9), (-1.5, 0.6, 0.95), (-2.7, -0.9, 0.8), (-3.0, 1.1, 0.85))):
+        wings = "".join(f'<g class="wing p{q}">{pose}</g>' for q, pose in enumerate(poses))
+        out.append(f'<g transform="translate({n(dx * size)} {n(dy * size)}) scale({scale})" style="--d:{n(k * 0.17)}s">{wings}</g>')
     css = f"""
 .birds {{ transform: translate(-30px, {n(y)}px); animation: birds 34s linear 6s infinite; }}
-@keyframes birds {{ 0% {{ transform: translate(-30px, {n(y)}px); }} 60%, 100% {{ transform: translate({w + 70}px, {n(y - 46)}px); }} }}
-.wing {{ animation: flap .9s steps(1) var(--d) infinite; }}
-.down {{ opacity: 0; animation-name: flop; }}
-@keyframes flap {{ 0% {{ opacity: 1; }} 55%, 100% {{ opacity: 0; }} }}
-@keyframes flop {{ 0% {{ opacity: 0; }} 55%, 100% {{ opacity: 1; }} }}
+@keyframes birds {{ 0% {{ transform: translate(-30px, {n(y)}px); }} 60%, 100% {{ transform: translate({n(w + size * 5)}px, {n(y - 46)}px); }} }}
+.wing {{ opacity: 0; animation: flap .8s steps(1) infinite; }}
+.p1 {{ opacity: 1; animation-delay: calc(-.6s - var(--d)); }}
+.p0 {{ animation-delay: calc(0s - var(--d)); }}
+.p2 {{ animation-delay: calc(-.4s - var(--d)); }}
+.wing.p1 {{ animation-name: glide; }}
+@keyframes flap {{ 0% {{ opacity: 1; }} 25%, 100% {{ opacity: 0; }} }}
+@keyframes glide {{ 0%, 50% {{ opacity: 1; }} 25%, 75% {{ opacity: 0; }} }}
 """
-    return f'<g class="birds" fill="{c["text"]}">{"".join(out)}</g>', css
+    return f'<g class="birds">{"".join(out)}</g>', css
 
 
-def boat(c, w, hz, size, name="boat", start=0.1, span=120, back=False):
+def boat(theme, w, hz, size, name="boat", start=0.1, span=120, back=False):
     """A small sail on the horizon. It passes behind the figure."""
-    rows = ("   /|", "  /_|", "\\____/") if back else ("  |\\", "  |_\\", "\\____/")
-    home, out, over = (w * start, w + 10, -40) if not back else (w * start, -40, w + 10)
-    turn = 100 * (abs(out - home) / (w + 50))
+    L = sc.Layer(size, size)
+    sc.boat(L, size, size)
+    flip = f' transform="translate({n(size)} 0) scale(-1 1)"' if back else ""
+    art = f"<g{flip}>{L.text(theme, 0, -size, 1.3, 2.17)}</g>"
+    home, out, over = (w * start, w + 10, -60) if not back else (w * start, -60, w + 10)
+    turn = 100 * (abs(out - home) / (w + 70))
     css = f"""
 .{name} {{ transform: translate({n(home)}px, {n(hz)}px); animation: {name} {span}s linear infinite; }}
 @keyframes {name} {{ from {{ transform: translate({n(home)}px, {n(hz)}px); }} {n(turn)}% {{ transform: translate({n(out)}px, {n(hz)}px); }} {n(turn + 0.01)}% {{ transform: translate({n(over)}px, {n(hz)}px); }} to {{ transform: translate({n(home)}px, {n(hz)}px); }} }}
 .bob {{ animation: bob 5s ease-in-out infinite alternate; }}
 @keyframes bob {{ from {{ transform: rotate(-3deg); }} to {{ transform: translateY(1.5px) rotate(3deg); }} }}
 """
-    return f'<g class="{name}" fill="{c["muted"]}"><g class="bob">{picture(rows, size)}</g></g>', css
+    return f'<g class="{name}"><g class="bob">{art}</g></g>', css
 
 
 def ink(theme):
@@ -348,116 +342,172 @@ def scene(theme, narrow):
     )
     css3, clip = rise(sr, hz, sy, w)
     loose, css4 = flecks(c, sx, sy, sr)
-    flock, css5 = birds(c, w, sy - sr * (0.3 if narrow else 0.35), 10 if narrow else 11)
-    sail, css6 = boat(c, w, hz + 2, 6 if narrow else 7)
-    small, css8 = boat(c, w, hz - 1, 4 if narrow else 4.5, "skiff", 0.42, 170, back=True)
+    flock, css5 = birds(theme, w, sy - sr * (0.3 if narrow else 0.35), 24 if narrow else 28)
+    sail, css6 = boat(theme, w, hz + 3, 30 if narrow else 36)
+    small, css8 = boat(theme, w, hz, 20 if narrow else 23, "skiff", 0.42, 170, back=True)
     if narrow:
-        stalks = [(388, hz + 4, 330, 6.5, 0), (424, hz + 4, 372, 8, 1), (408, hz + 4, 290, 7.5, 1)]
-        shed = (370, 180, 420, 300)
+        stalks, shed = [(398, 196, 3, 0.6), (424, 166, 5.5, 0)], (360, 190, 410, 300)
     else:
-        stalks = [(34, hz + 4, 400, 7, 0), (838, hz + 4, 350, 7, 0), (4, hz + 4, 470, 10, 1), (22, hz + 4, 415, 9, 1), (862, hz + 4, 440, 9.5, 1)]
-        shed = (30, 40, 190, 200)
-    reeds, css9 = bamboo(c, stalks, 5)
+        stalks, shed = [(44, 60, 3.5, 0.62), (846, 90, 3.5, 0.62), (16, -8, 7.5, 0), (868, 20, 6, 0)], (30, 40, 190, 200)
+    reeds, css9 = bamboo(theme, stalks, hz + 2, 5)
     reeds, sides = hem(w, h, reeds, w * 0.03)
     shedding, css10 = falling(c, 5 if narrow else 8, shed, 210, 3)
-    jump, css11 = leap(c, w * (0.2 if narrow else 0.22), hz + 46, 8 if narrow else 9)
+    jump, css11 = leap(theme, w * (0.2 if narrow else 0.24), hz + 50, 46 if narrow else 54)
     css7 = ".line { animation: line 1.4s ease-out backwards; } @keyframes line { from { opacity: 0; transform: translateY(8px); } }"
     sky = f'<g clip-path="url(#sky)">{sun(c, sx, sy, sr, cw, ch)}</g>' + loose + reeds + flock + small + sail
     desc = "A portrait of Sowan in sunglasses, smiling, in front of a red sun that rises from a calm sea. Birds cross the sky boats pass, bamboo sways and a fish jumps. Everything is drawn in text characters. I build AI automation and the full-stack systems around it."
-    css = "\n".join((css1, css2, css3, css4, css5, css6, css7, css8, css9, css10, css11))
+    css = "\n".join((css1, css2, css3, css4, css5, css6, css7, css8, css9, css10, css11, sc.style(theme, c["bg"])))
     return document(w, h, "Noor Mohammad Sowan", desc, css, sky + man + water + jump + shedding + words, defs + clip + sides)
 
 
 def grove(theme, narrow):
     c = THEMES[theme]
-    w, h = (440, 190) if narrow else (880, 220)
+    w, h = (440, 230) if narrow else (880, 300)
+    cw, ch = (2.05, 3.42) if narrow else (2.4, 4)
     rng = random.Random(21)
-    foot, mid, gap = h - 14, w * 0.5, 78 if narrow else 118
-    stalks = []
-    for near, pitch in ((0, 19), (1, 33 if narrow else 37)):
-        x = 6
-        while x < w - 14:
-            if abs(x + 6 - mid) > gap * (1 if near else 0.72):
-                stalks.append((x, foot, rng.uniform(0.72, 1.0) * h * (1 if near else 0.95), rng.uniform(8.5, 10.5) if near else rng.uniform(6, 7.5), near))
-            x += pitch * rng.uniform(0.6, 1.35)
-    trees, css = bamboo(c, stalks, 8)
+    foot, mid, gap = h - 34, w / 2, 74 if narrow else 122
+    far = sc.Layer(w, h)
+    glow = lambda x: 0.30 * math.exp(-(((x - mid) / (w * 0.2)) ** 2))
+    # Rows of stems, from the ones lost in mist to the ones you could touch.
+    for count, rad, fog in ((int(w / 11), 1.5, 0.84), (int(w / 17), 2.3, 0.68), (int(w / 30), 3.2, 0.5)):
+        for k in range(count):
+            x = (k + rng.uniform(0.1, 0.9)) * w / count
+            if fog < 0.6 and abs(x - mid) < gap * 0.8:
+                continue
+            sc.cane(far, x, foot - (fog - 0.5) * 24, 0, rad, sc.mist(theme, fog, glow(x)), rng, leaves=fog < 0.8)
+    grain = sc.noise(rng, 1.3)
+    day = theme == "light"
+
+    def floor(X, Y):
+        t = (Y - foot) / (h - foot)
+        path = np.exp(-(((X - mid) / (26 + 120 * t)) ** 4))
+        slab = np.where((np.log(np.clip(t, 0, 1) * 5 + 1) * 3.2) % 1 < 0.16, 0.35, 1)
+        soil = 0.16 + 0.2 * grain(X, Y * 2)
+        return np.clip(path * slab * (0.62 + 0.14 * grain(X, Y)) + (1 - path) * (soil + (0.45 if day else 0)), 0.02, 1)
+
+    far.shade([(0, foot), (w, foot), (w, h), (0, h)], floor, sc.STONE)
+    sc.torii(far, mid, foot + 9, 126 if narrow else 172)
+    back = far.text(theme, 0, 0, cw, ch, backed=False)
+    if narrow:
+        stalks = [(20, 0, 6, 0), (66, 0, 4.2, 0.28), (112, 0, 5, 0.12), (338, 0, 4.4, 0.25), (380, 0, 6.2, 0), (420, 0, 4.6, 0.2)]
+    else:
+        stalks = [(66, 0, 5, 0.3), (178, 0, 5.4, 0.26), (292, 0, 4.6, 0.32), (590, 0, 4.8, 0.32), (700, 0, 5.4, 0.26), (812, 0, 5, 0.3), (24, 0, 9, 0), (124, 0, 7.5, 0.08), (236, 0, 8.4, 0), (646, 0, 7.6, 0.06), (756, 0, 9, 0), (854, 0, 8, 0)]
+    trees, css = bamboo(theme, stalks, foot + 14, 8, cw, ch)
     leaves, css2 = falling(c, 9 if narrow else 16, (10, 10, w - 90, h * 0.4), h * 0.55, 6)
-    size = 7 if narrow else 9
-    gate = (
-        "\\=====================/",
-        "  \\__||__________||__/",
-        "     ||    ||    ||",
-        "   ==||==========||==",
-        "     ||          ||",
-        "     ||          ||",
-        "     ||          ||",
-        "     ||          ||",
-        "    [==]        [==]",
-    )
-    art = picture(gate, size, mid - 11.5 * size * ADVANCE, foot, fill=c["sun"])
-    turf = "".join(rng.choice("..,,__'\"-.") for _ in range(int(w / (8 * ADVANCE)) + 1))
-    ground = mono(0, foot + 8, turf, 8, c["sea"])
-    flock, css3 = birds(c, w, h * 0.3, 9)
-    return document(w, h, "Bamboo forest", "A bamboo forest swaying in the wind, with a red torii gate in the clearing. Drawn in text characters.", "\n".join((css, css2, css3)), *hem(w, h, flock + trees + art + ground + leaves, w * 0.05))
+    return document(w, h, "Bamboo forest", "A misty bamboo forest swaying in the wind, with a red torii gate at the end of a stone path. Drawn in text characters.", "\n".join((css, css2, sc.style(theme, c["bg"]))), *hem(w, h, back + trees + leaves, w * 0.05))
 
 
 def garden(theme, narrow):
     c = THEMES[theme]
-    w, h = (440, 216) if narrow else (880, 224)
-    bank = 132
-    size = 9
-    adv = size * ADVANCE
-    water, css, defs = sea(c, w, bank + 14, 11 if not narrow else 10, 6, 9)
-    fx = 196 if narrow else 520  # pivot of the fountain
-    py = bank - 34
-    # The spout, its post, and the water that runs into the open end of the tube.
-    mouth = fx + 9 * adv
-    spout = picture(("(=====(=====|", ), size, mouth - 2, py - 38, fill=c["stem"])
-    post = "".join(mono(mouth + 11 * adv, bank - r * size * 1.05, "(=)" if r % 5 == 3 else "| |", size, c["stem"]) for r in range(12))
-    drops = "".join(mono(mouth - 3, py - 32 + k * 7, "|" if k % 2 else ":", 8, cls=f"d{k % 3}") for k in range(4))
-    tube = mono(fx - 7 * adv, py + 3, "[====(=====(=====/", size, c["leaf"])
-    stand = picture(("/|\\", " | ", "/_\\"), size, fx - 1.5 * adv, bank, fill=c["muted"])
-    spill = "".join(mono(mouth + 4 + (k % 3) * 4, py + 16 + k * 6, s, 8) for k, s in enumerate(":|;|:'"))
-    rock = picture(("  _.--._", ".(______)._"), size, fx - 12 * adv, bank, fill=c["sea"])
-    fountain = f"""{rock}{post}{spout}{stand}<g fill="{c["text"]}">{drops}<g class="spill">{spill}</g></g><g class="tube">{tube}</g>"""
-    ring = "".join(f'<g class="ring r{k}">{mono(mouth + 8 - 3.5 * adv, bank + 24, "(     )", size)}</g>' for k in range(2))
-    lx = 44 if narrow else 150
-    lamp = picture(("    _/\\_", " __/____\\__", "   |    |", "   |____|", "    |  |", "    |  |", "  _/____\\_"), size, lx, bank, fill=c["muted"])
-    flame = f'<g class="flame" fill="{c["lamp"]}">{mono(lx + 4.5 * adv, bank - 4 * size * 1.05, "()", size)}</g>'
-    stalks = [(w - 14, bank, 128, 9, 1), (w - 34, bank, 112, 7, 0), (w - 52, bank, 122, 8.5, 1), (4, bank, 124, 9, 1), (22, bank, 100, 7, 0)]
-    if not narrow:
-        stalks += [(w - 86, bank, 105, 7, 0), (w - 108, bank, 116, 8.5, 1), (46, bank, 114, 8.5, 1), (72, bank, 96, 7, 0)]
-    trees, css2 = bamboo(c, stalks, 13)
-    rng = random.Random(2)
-    turf = mono(0, bank + 7, "".join(rng.choice("..,,__-.'") for _ in range(int(w / (8 * ADVANCE)) + 1)), 8, c["sea"])
-    koi = []
-    for k, (y, span, sz, back, start) in enumerate(((bank + 40, 46, 10, 0, 0.3), (bank + 57, 60, 12, 1, 0.72), (bank + 73, 52, 11, 0, 0.5))):
-        body = "<')))><" if back else "><((('>"
-        a, b = (w + 20, -80) if back else (-80, w + 20)
-        koi.append(f'<g class="koi k{k}"><g class="wag" style="animation-delay:-{n(k * 0.7)}s">{mono(0, y, body, sz)}</g></g>')
-        css += f"\n.k{k} {{ transform: translateX({n(w * start)}px); animation: k{k} {span}s linear -{n(span * abs(w * start - a) / (w + 100))}s infinite; }} @keyframes k{k} {{ from {{ transform: translateX({a}px); }} to {{ transform: translateX({b}px); }} }}"
-    leaves, css3 = falling(c, 5 if narrow else 8, (w - 190, 10, w - 60, 60), 110, 12)
+    w, h = (440, 270) if narrow else (880, 310)
+    cw, ch = (2.05, 3.42) if narrow else (2.4, 4)
+    bank = 176 if narrow else 188
+    rng = random.Random(3)
+    lx, px = (76, 236) if narrow else (214, 560)  # lantern, and the pivot of the fountain
+    py, rad, near, far_end = bank - 62, 8, 62, 74
+    land = sc.Layer(w, bank + 8)
+    for count, r, fog in ((int(w / 13), 1.6, 0.86), (int(w / 26), 2.4, 0.72)):
+        for k in range(count):
+            sc.cane(land, (k + rng.uniform(0.1, 0.9)) * w / count, bank - 10, 0, r, sc.mist(theme, fog), rng, leaves=fog < 0.8)
+    grain = sc.noise(rng, 1.4)
+    day = 0.3 if theme == "light" else 0
+    hill = [(0, bank - 14), (w * 0.2, bank - 22), (w * 0.45, bank - 12), (w * 0.7, bank - 20), (w, bank - 12), (w, bank + 4), (0, bank + 4)]
+    land.shade(hill, lambda X, Y: np.clip(0.3 + day + 0.26 * grain(X, Y * 1.6) - 0.012 * (Y - bank + 14), 0.05, 1), sc.GREEN)
+    sc.lantern(land, lx, bank - 8, 118 if narrow else 134, rng)
+    # The spout stands on a thick stem; its mouth is above the open end of the tube.
+    mouth = px + far_end - 14
+    post = mouth + (46 if narrow else 62)
+    sc.cane(land, post, bank - 4, 20, 8, lambda v: v, random.Random(4), leaves=False)
+    sc.tube(land, mouth, post - 4, 46, 5.5, rng)
+    sc.boulder(land, px + 78, bank + 2, 92, 26, rng, 0.0)
+    sc.boulder(land, px - 66, bank + 2, 58, 30, rng, 0.5)
+    for side in (-9, 9):
+        sc.cane(land, px + side, bank - 2, py - 12, 3.4, lambda v: v * (0.8 if side > 0 else 1), random.Random(9), leaves=False)
+    x = -10
+    while x < w + 10:
+        big = rng.uniform(16, 40)
+        if not px - 100 < x < px + 130:
+            sc.boulder(land, x, bank + 6, big * 1.3, big * rng.uniform(0.35, 0.6), rng, rng.choice((0, 0.4)))
+        x += big
+    view = land.text(theme, 0, 0, cw, ch, backed=False)
+    # The lantern again, in smaller characters, over its rougher self.
+    tall = 118 if narrow else 134
+    stone = sc.Layer(80, tall + 4)
+    sc.lantern(stone, 40, tall + 1, tall, random.Random(6))
+    view += stone.text(theme, lx - 40, bank - 9 - tall, 1.5, 2.5)
+    # The pond holds the same view upside down, squeezed, darker and broken by ripples.
+    deep = h - bank - 8
+    pool = sc.Layer(w, deep)
+    H = pool.lum.height
+    rows = np.arange(H)
+    source = np.clip(land.lum.height - 1 - (rows * 1.7).astype(int), 0, land.lum.height - 1)
+    wave = np.sin(rows / 2.6 + 9 * np.sqrt(rows / H)) + 0.6 * np.sin(rows / 5.1)
+    cols = np.arange(pool.lum.width)
+    take = np.clip(cols[None, :] + (wave * (2 + 9 * rows / H)).astype(int)[:, None], 0, len(cols) - 1)
+    mirror = lambda im: np.asarray(im)[source[:, None], take]
+    fade = (0.62 - 0.38 * rows / H)[:, None]
+    lum, on = mirror(land.lum) / 255, mirror(land.on) > 0
+    lum = lum * fade if theme == "dark" else 1 - (1 - lum) * fade
+    stripes = np.sin(cols[None, :] / 37 + rows[:, None] / 2.3) + np.sin(cols[None, :] / 61 - rows[:, None] / 3.7)
+    on = on & (stripes > -0.75 + 0.9 * (rows / H)[:, None])
+    for name, a in (("lum", (np.clip(lum, 0, 1) * 255)), ("hue", mirror(land.hue)), ("on", on * 255)):
+        setattr(pool, name, sc.Image.fromarray(a.astype("uint8")))
+    glass = pool.text(theme, 0, bank + 6, cw, ch, backed=False)
+    water, css, defs = sea(c, w, bank + 18, 11, 6, 9)
+    # The moving parts.
+    pipe = sc.Layer(near + far_end, rad * 2 + 2)
+    sc.tube(pipe, 0, near + far_end, rad + 1, rad, rng, cut=True)
+    tube = pipe.text(theme, px - near, py - rad - 1, 1.8, 3)
+    fall = lambda x, y0, y1, seed: "".join(
+        mono(x + r.uniform(-2.2, 2.2), y0 + (y1 - y0) * k / 16, r.choice("|:!;'"), 6, cls=f"d{k % 3}") for r in (random.Random(seed),) for k in range(17)
+    )
+    drops, spill = fall(mouth - 1, 54, py - 26, 1), fall(px + far_end - 5, py + 34, bank - 18, 2)
+    splash = "".join(mono(px + far_end - 5 + rng.uniform(-16, 16), bank - 20 - rng.uniform(0, 14), rng.choice(".':"), 6) for _ in range(12))
+    rx, ry = px + far_end + 4, bank + 30
+    hoop = "".join(mono(rx + 15 * math.cos(a) - 1.5, ry + 5 * math.sin(a) + 1.5, "~" if abs(math.sin(a)) > 0.5 else ".", 5) for a in np.linspace(0, 6.28, 26, endpoint=False))
+    ring = "".join(f'<g class="ring r{k}">{hoop}</g>' for k in range(2))
+    glowing = "".join(mono(lx - 8 + 2.1 * k, bank - 8 - tall * (0.57 + 0.028 * q), "@" if 1 < k < 6 else "#", 3.5) for k in range(8) for q in range(5))
+    halo = "".join(mono(lx + r * math.cos(a), bank - 8 - tall * 0.62 + r * 0.8 * math.sin(a), ".", 5) for r in (26, 34, 43, 53) for a in np.linspace(0, 6.28, int(r / 1.9), endpoint=False))
+    school = []
+    for k, (y, span, size, back, start) in enumerate(((bank + 44, 64, 58, 0, 0.18), (bank + 66, 80, 72, 1, 0.62), (bank + 88, 72, 64, 0, 0.44))):
+        size *= 0.8 if narrow else 1
+        parts = []
+        for part in ("tail", "body"):
+            L = sc.Layer(size * 1.12, size * 0.56)
+            sc.koi(L, size * 0.1, size * 0.28, size, k + 2, part)
+            parts.append(f'<g class="{part}">{L.text(theme, -size * 0.1, y - size * 0.28, 1.5, 2.5)}</g>')
+        css += f"\n.f{k} .tail {{ transform-origin: {n(size * 0.2)}px {n(y)}px; }} .f{k} .fish {{ transform-origin: {n(size * 0.6)}px {n(y)}px; }}"
+        a, b = (w + 90, -90) if back else (-90, w + 90)
+        turn = " scale(-1, 1)" if back else ""
+        school.append(f'<g class="f{k}"><g class="fish" style="animation-delay:-{n(k * 0.7)}s">{"".join(parts)}</g></g>')
+        css += f"\n.f{k} {{ transform: translateX({n(w * start)}px){turn}; animation: f{k} {span}s linear -{n(span * abs(w * start - a) / (w + 180))}s infinite; }} @keyframes f{k} {{ from {{ transform: translateX({a}px){turn}; }} to {{ transform: translateX({b}px){turn}; }} }}"
+    front = [(14, 0, 6, 0), (424, 0, 6.5, 0)] if narrow else [(58, 0, 5, 0.3), (806, 0, 5, 0.3), (22, 0, 8.5, 0), (108, 0, 6.5, 0.1), (762, 0, 6.5, 0.1), (850, 0, 8.5, 0)]
+    trees, css2 = bamboo(theme, front, bank - 2, 13, cw, ch)
+    leaves, css3 = falling(c, 5 if narrow else 9, (w * 0.1, 10, w - 90, 70), 150, 12)
     css4 = f"""
-.koi {{ fill: {c["glint"]}; }}
-.wag {{ animation: wag 2.2s ease-in-out infinite alternate; }}
-@keyframes wag {{ from {{ transform: translateY(-2px); }} to {{ transform: translateY(2px); }} }}
-.tube {{ transform: rotate(-16deg); transform-origin: {n(fx)}px {n(py)}px; animation: tube 9s infinite; }}
-@keyframes tube {{ 0%, 62% {{ transform: rotate(-16deg); animation-timing-function: ease-in; }} 68%, 78% {{ transform: rotate(20deg); animation-timing-function: ease-in; }} 82% {{ transform: rotate(-16deg); }} 84% {{ transform: rotate(-12deg); }} 86%, 100% {{ transform: rotate(-16deg); }} }}
+.fish {{ animation: glide 2.4s ease-in-out infinite alternate; }}
+@keyframes glide {{ from {{ transform: rotate(-2.5deg); }} to {{ transform: rotate(2.5deg); }} }}
+.tail {{ animation: beat 1.1s ease-in-out infinite alternate; }}
+@keyframes beat {{ from {{ transform: skewY(-13deg); }} to {{ transform: skewY(13deg); }} }}
+.pipe {{ transform: rotate(-15deg); transform-origin: {n(px)}px {n(py)}px; animation: tube 9s infinite; }}
+@keyframes tube {{ 0%, 62% {{ transform: rotate(-15deg); animation-timing-function: ease-in; }} 68%, 78% {{ transform: rotate(21deg); animation-timing-function: ease-in; }} 82% {{ transform: rotate(-15deg); }} 84% {{ transform: rotate(-11deg); }} 86%, 100% {{ transform: rotate(-15deg); }} }}
 .spill {{ opacity: 0; animation: spill 9s infinite; }}
-@keyframes spill {{ 0%, 66% {{ opacity: 0; transform: translateY(-8px); }} 69% {{ opacity: 1; }} 78% {{ opacity: 1; }} 81%, 100% {{ opacity: 0; transform: translateY(14px); }} }}
-.d0, .d1, .d2 {{ animation: drip .6s steps(1) infinite; }}
-.d1 {{ animation-delay: -.2s; }}
-.d2 {{ animation-delay: -.4s; }}
-@keyframes drip {{ 0% {{ opacity: 1; }} 60% {{ opacity: .25; }} }}
-.ring {{ fill: {c["muted"]}; opacity: 0; transform-origin: {n(mouth + 8)}px {n(bank + 21)}px; animation: ring 9s ease-out infinite; }}
-.r1 {{ animation-delay: .5s; }}
-@keyframes ring {{ 0%, 70% {{ opacity: 0; transform: scale(.3); }} 73% {{ opacity: 1; }} 92%, 100% {{ opacity: 0; transform: scale(3.4, 1.5); }} }}
-.flame {{ animation: flame 1.7s ease-in-out infinite alternate; }}
-@keyframes flame {{ 0% {{ opacity: .55; }} 35% {{ opacity: 1; }} 55% {{ opacity: .7; }} 100% {{ opacity: 1; }} }}
+@keyframes spill {{ 0%, 66% {{ opacity: 0; }} 69%, 78% {{ opacity: 1; }} 81%, 100% {{ opacity: 0; }} }}
+.d0, .d1, .d2 {{ animation: drip .36s steps(1) infinite; }}
+.d1 {{ animation-delay: -.12s; }}
+.d2 {{ animation-delay: -.24s; }}
+@keyframes drip {{ 0% {{ opacity: 1; }} 33% {{ opacity: .75; }} 66% {{ opacity: .4; }} }}
+.ring {{ fill: {c["muted"]}; opacity: 0; transform-origin: {n(rx)}px {n(ry)}px; animation: ring 9s ease-out infinite; }}
+.r1 {{ animation-delay: .6s; }}
+@keyframes ring {{ 0%, 69% {{ opacity: 0; transform: scale(.3); }} 73% {{ opacity: 1; }} 94%, 100% {{ opacity: 0; transform: scale(3.6); }} }}
+.flame {{ fill: {c["lamp"]}; animation: flame 1.7s ease-in-out infinite alternate; }}
+.halo {{ fill: {c["lamp"]}; opacity: .35; }}
+@keyframes flame {{ 0% {{ opacity: .6; }} 35% {{ opacity: 1; }} 55% {{ opacity: .75; }} 100% {{ opacity: 1; }} }}
 """
-    body, sides = hem(w, h, trees + lamp + flame + turf + water + ring + "".join(koi) + fountain + leaves, w * 0.05)
-    desc = "A pond with koi, a stone lantern, bamboo, and a bamboo fountain that fills with water and tips. Drawn in text characters."
-    return document(w, h, "Garden", desc, "\n".join((css, css2, css3, css4)), body, defs + sides)
+    body = f"""<g class="halo">{halo}</g>{view}<g class="flame">{glowing}</g>{glass}{water}{ring}{"".join(school)}<g fill="{c["text"]}">{drops}</g><g class="pipe">{tube}</g><g class="spill" fill="{c["text"]}">{spill}{splash}</g>{trees}{leaves}"""
+    body, sides = hem(w, h, body, w * 0.05)
+    desc = "A garden pond at dusk. Koi swim past a glowing stone lantern, and a bamboo fountain fills with water and tips. Drawn in text characters."
+    return document(w, h, "Garden", desc, "\n".join((css, css2, css3, css4, sc.style(theme, c["bg"]))), body, defs + sides)
 
 
 def main():
