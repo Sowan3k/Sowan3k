@@ -11,6 +11,15 @@ I'm a Software Engineering graduate of Universiti Sains Malaysia, now in Dhaka. 
 
 [Email](mailto:nurmohammadsowan119@gmail.com) · [LinkedIn](https://www.linkedin.com/in/noor-mohammad-sowan) · [Portfolio](https://sowan-portfolio.vercel.app) · [Photographs](https://www.pexels.com/@noor-mohammad-sowan-944251072)
 
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Sowan3k/Sowan3k/main/assets/grove-dark-narrow.svg">
+    <source media="(max-width: 640px)" srcset="https://raw.githubusercontent.com/Sowan3k/Sowan3k/main/assets/grove-light-narrow.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Sowan3k/Sowan3k/main/assets/grove-dark.svg">
+    <img src="assets/grove-light.svg" width="100%" alt="A bamboo forest swaying in the wind around a red gate, drawn in text characters.">
+  </picture>
+</p>
+
 ## Work
 
 **[DocIntel](https://github.com/Sowan3k/AI-Powered-Document-Intelligence-System)**<br>
@@ -39,9 +48,9 @@ Also [My Bibi](https://github.com/Sowan3k/My-Bibi-App), [Googutor](https://githu
 
 <p align="center">
   <picture>
-    <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Sowan3k/Sowan3k/main/assets/tide-dark-narrow.svg">
-    <source media="(max-width: 640px)" srcset="https://raw.githubusercontent.com/Sowan3k/Sowan3k/main/assets/tide-light-narrow.svg">
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Sowan3k/Sowan3k/main/assets/tide-dark.svg">
-    <img src="assets/tide-light.svg" width="100%" alt="A strip of calm sea drawn in text characters.">
+    <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Sowan3k/Sowan3k/main/assets/garden-dark-narrow.svg">
+    <source media="(max-width: 640px)" srcset="https://raw.githubusercontent.com/Sowan3k/Sowan3k/main/assets/garden-light-narrow.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Sowan3k/Sowan3k/main/assets/garden-dark.svg">
+    <img src="assets/garden-light.svg" width="100%" alt="A pond with koi, a stone lantern and a bamboo fountain, drawn in text characters.">
   </picture>
 </p>
