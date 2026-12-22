@@ -16,7 +16,7 @@ I'm a Software Engineering graduate of Universiti Sains Malaysia, now in Dhaka. 
     <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Sowan3k/Sowan3k/main/assets/grove-dark-narrow.svg">
     <source media="(max-width: 640px)" srcset="https://raw.githubusercontent.com/Sowan3k/Sowan3k/main/assets/grove-light-narrow.svg">
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Sowan3k/Sowan3k/main/assets/grove-dark.svg">
-    <img src="assets/grove-light.svg" width="100%" alt="A misty bamboo forest swaying around a red gate, drawn in text characters.">
+    <img src="assets/grove-light.svg" width="100%" alt="A stone path through a misty bamboo forest, under a red gate, drawn in text characters.">
   </picture>
 </p>
 
@@ -51,6 +51,6 @@ Also [My Bibi](https://github.com/Sowan3k/My-Bibi-App), [Googutor](https://githu
     <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Sowan3k/Sowan3k/main/assets/garden-dark-narrow.svg">
     <source media="(max-width: 640px)" srcset="https://raw.githubusercontent.com/Sowan3k/Sowan3k/main/assets/garden-light-narrow.svg">
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Sowan3k/Sowan3k/main/assets/garden-dark.svg">
-    <img src="assets/garden-light.svg" width="100%" alt="A garden pond with koi, a glowing stone lantern and a bamboo fountain, drawn in text characters.">
+    <img src="assets/garden-light.svg" width="100%" alt="A garden pond with koi, a glowing stone lantern, a red maple and a bamboo fountain, drawn in text characters.">
   </picture>
 </p>
