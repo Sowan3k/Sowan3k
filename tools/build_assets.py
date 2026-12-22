@@ -4,7 +4,7 @@
     pip install pillow fonttools brotli
     python3 tools/build_assets.py
 
-scene  a portrait in front of a red sun, over a slow sea
+scene  a portrait in front of a rising red sun, over a slow sea, with birds and a boat
 tide   a strip of the same sea, for the end of the page
 
 Each comes in GitHub's light and dark themes, and in a desktop and a phone size.
@@ -57,7 +57,7 @@ def fonts(svg):
     """Embeds only the letters each font draws, so the picture is the same everywhere."""
     out = []
     for cls, family, weight, name in (
-        ("m", "Mono", 400, "JetBrainsMono-Regular.ttf"), ("b", "Sans", 700, "Inter-Bold.otf"), ("p", "Sans", 500, "Inter-Medium.otf"),
+        ("m", "Mono", 400, "JetBrainsMono-Regular.ttf"), ("b", "Mincho", 600, "ShipporiMincho-SemiBold.ttf"), ("p", "Mincho", 400, "ShipporiMincho-Regular.ttf"),
     ):
         chars = "".join(html.unescape(b) for b in re.findall(rf'<text class="{cls}\b[^>]*>([^<]*)<', svg))
         if not chars:
@@ -82,8 +82,8 @@ def document(w, h, title, desc, css, body, defs=""):
 <style>
 @FONTS@
 .m {{ font-family: Mono, ui-monospace, Menlo, Consolas, monospace; white-space: pre; }}
-.b {{ font-family: Sans, Helvetica, Arial, sans-serif; font-weight: 700; }}
-.p {{ font-family: Sans, Helvetica, Arial, sans-serif; font-weight: 500; }}
+.b {{ font-family: Mincho, Georgia, serif; font-weight: 600; }}
+.p {{ font-family: Mincho, Georgia, serif; font-weight: 400; }}
 {css}
 @media (prefers-reduced-motion: reduce) {{ * {{ animation: none !important; }} }}
 </style>
@@ -111,6 +111,61 @@ def sun(c, cx, cy, r, cw, ch):
     return f'<g class="sun" fill="{c["sun"]}">{"".join(out)}</g>'
 
 
+def rise(r, hz, cy, w):
+    """The sun comes up out of the water, hidden below the horizon until it clears it."""
+    css = f"""
+.sun {{ animation: rise 5s cubic-bezier(.2,.7,.2,1) backwards; }}
+@keyframes rise {{ from {{ transform: translateY({n(hz - cy + r)}px); }} }}
+"""
+    return css, f'<clipPath id="sky"><rect width="{w}" height="{n(hz)}"/></clipPath>'
+
+
+def flecks(c, cx, cy, r):
+    """Letters that come loose from the thin edge of the sun and blow away."""
+    rng = random.Random(11)
+    out, css = [], []
+    for k in range(16):
+        a = math.radians(rng.uniform(105, 205))  # lower left, where the disc thins out
+        d = r * rng.uniform(0.86, 1.0)
+        span = rng.uniform(8, 14)
+        out.append(mono(cx + d * math.cos(a), cy + d * math.sin(a), rng.choice("xoaX"), rng.uniform(4.5, 7), cls=f"f f{k}"))
+        css.append(
+            f".f{k} {{ animation: f{k} {n(span)}s linear {n(5 + rng.uniform(0, span))}s infinite; }} "
+            f"@keyframes f{k} {{ 0% {{ opacity: 0; }} 12% {{ opacity: .9; }} 100% {{ opacity: 0; transform: translate({n(rng.uniform(-150, -60))}px, {n(rng.uniform(-110, -30))}px) rotate({n(rng.uniform(-20, 20))}deg); }} }}"
+        )
+    return f'<g fill="{c["glint"]}">{"".join(out)}</g>', ".f { opacity: 0; }\n" + "\n".join(css)
+
+
+def birds(c, w, y, size):
+    """Five birds that cross the sky, then leave it empty for a while."""
+    out = []
+    for k, (dx, dy) in enumerate(((0, 0), (-19, -9), (-22, 8), (-39, -17), (-45, 15))):
+        up, down = (mono(dx, dy, s, size, cls=f"wing {v}") for s, v in (("v", "up"), ("-", "down")))
+        out.append(f'<g style="--d:-{n(k * 0.23)}s">{up}{down}</g>')
+    css = f"""
+.birds {{ transform: translate(-30px, {n(y)}px); animation: birds 34s linear 6s infinite; }}
+@keyframes birds {{ 0% {{ transform: translate(-30px, {n(y)}px); }} 60%, 100% {{ transform: translate({w + 70}px, {n(y - 46)}px); }} }}
+.wing {{ animation: flap .9s steps(1) var(--d) infinite; }}
+.down {{ opacity: 0; animation-name: flop; }}
+@keyframes flap {{ 0% {{ opacity: 1; }} 55%, 100% {{ opacity: 0; }} }}
+@keyframes flop {{ 0% {{ opacity: 0; }} 55%, 100% {{ opacity: 1; }} }}
+"""
+    return f'<g class="birds" fill="{c["text"]}">{"".join(out)}</g>', css
+
+
+def boat(c, w, hz, size):
+    """A small sail on the horizon. It passes behind the figure."""
+    rows = ("  |\\", "  |_\\", "\\____/")
+    art = "".join(mono(0, (k - 2) * size * 0.95, row, size) for k, row in enumerate(rows))
+    css = f"""
+.boat {{ transform: translate({n(w * 0.1)}px, {n(hz)}px); animation: boat 120s linear infinite; }}
+@keyframes boat {{ from {{ transform: translate({n(w * 0.1)}px, {n(hz)}px); }} 87% {{ transform: translate({w + 10}px, {n(hz)}px); }} 87.01% {{ transform: translate(-40px, {n(hz)}px); }} to {{ transform: translate({n(w * 0.1)}px, {n(hz)}px); }} }}
+.bob {{ animation: bob 5s ease-in-out infinite alternate; }}
+@keyframes bob {{ from {{ transform: rotate(-3deg); }} to {{ transform: translateY(1.5px) rotate(3deg); }} }}
+"""
+    return f'<g class="boat" fill="{c["muted"]}"><g class="bob">{art}</g></g>', css
+
+
 def ink(theme):
     """The grid stores light. On white paper the ink has to be the shadow instead.
 
@@ -134,9 +189,9 @@ def figure(c, theme, x, y, cw, ch):
         if not light.strip():
             continue
         first, last = len(light) - len(light.lstrip()), len(light)
+        by, delay = y + (r + 1) * ch, 1.4 + r * 0.026
         # Bare paper behind the figure, a little wider than it, so the sun stops short.
-        ground.append(f'<rect x="{n(x + first * cw - 4)}" y="{n(y + r * ch - 2.4)}" width="{n((last - first) * cw + 8)}" height="{n(ch + 0.4)}"/>')
-        by, delay = y + (r + 1) * ch, 0.6 + r * 0.024
+        ground.append(f'<rect class="row" style="animation-delay:{delay:.2f}s" x="{n(x + first * cw - 4)}" y="{n(y + r * ch - 2.4)}" width="{n((last - first) * cw + 8)}" height="{n(ch + 0.4)}"/>')
         parts = []
         for k in range(len(tones)):
             keep = "".join(a if a != " " and (RAMP.index(a) - 1) * len(tones) // (len(RAMP) - 1) == k else " " for a in row).rstrip()
@@ -148,8 +203,6 @@ def figure(c, theme, x, y, cw, ch):
         rows.append(f'<g class="loose" style="animation-delay:{delay - 0.3:.2f}s">{loose}</g>')
     css = "\n".join(f".t{k} {{ fill: {v}; }}" for k, v in enumerate(tones)) + f"""
 .c {{ font-size: {n(cw / ADVANCE)}px; }}
-.sun {{ animation: sun 2.4s ease-out backwards; }}
-@keyframes sun {{ from {{ opacity: 0; }} }}
 .row {{ animation: row .5s ease-out backwards; }}
 @keyframes row {{ from {{ opacity: 0; }} }}
 .loose {{ fill: {tones[2]}; opacity: 0; animation: loose .8s ease-out; }}
@@ -189,7 +242,8 @@ def sea(c, w, top, rows, near, seed, glint=None):
             f'<radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate({gx} {top + 40}) scale({n(gr * 0.75)} {gr})"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient>'
             f'<mask id="glint" maskUnits="userSpaceOnUse" {box}><rect {box} fill="url(#glow)"/></mask>'
         )
-        body += f'<g mask="url(#glint)" fill="{c["glint"]}">{water}</g>'
+        body += f'<g mask="url(#glint)" fill="{c["glint"]}"><g class="glint">{water}</g></g>'
+        css.append(".glint { animation: glint 5s ease-out backwards, shimmer 4s ease-in-out 5s infinite alternate; } @keyframes glint { from { opacity: 0; } } @keyframes shimmer { to { opacity: .55; } }")
     return body, "\n".join(css), defs
 
 
@@ -198,16 +252,26 @@ def scene(theme, narrow):
     if narrow:
         w, h, cw, ch = 440, 660, 2.05, 3.42
         px, py, sx, sy, sr, hz, rows, near = 42, 178, 178, 326, 146, 532, 15, 9
-        lines = [("b", 28, 58, 29, "Noor Mohammad"), ("b", 28, 93, 29, "Sowan"), ("p", 28, 123, 16, "I build AI automation and the"), ("p", 28, 145, 16, "full-stack systems around it.")]
+        lines = [("b", 28, 58, 34, "Noor Mohammad"), ("b", 28, 95, 34, "Sowan"), ("p", 28, 125, 17, "I build AI automation and the"), ("p", 28, 148, 17, "full-stack systems around it.")]
     else:
         w, h, cw, ch = 880, 590, 2.4, 4
         px, py, sx, sy, sr, hz, rows, near = 400, 50, 560, 214, 178, 462, 17, 9.5
-        lines = [("b", 48, 352, 28, "Noor Mohammad"), ("b", 48, 386, 28, "Sowan"), ("p", 48, 416, 15, "I build AI automation and the"), ("p", 48, 437, 15, "full-stack systems around it.")]
+        lines = [("b", 48, 334, 34, "Noor Mohammad"), ("b", 48, 370, 34, "Sowan"), ("p", 48, 401, 16, "I build AI automation and the"), ("p", 48, 423, 16, "full-stack systems around it.")]
     man, css1 = figure(c, theme, px, py, cw, ch)
     water, css2, defs = sea(c, w, hz, rows, near, 4, (sx, 150))
-    words = "".join(f'<text class="{k}" x="{x}" y="{y}" font-size="{s}" fill="{c["text"] if k == "b" else c["muted"]}">{v}</text>' for k, x, y, s, v in lines)
-    desc = "A portrait of Sowan in sunglasses, smiling, in front of a red sun over a calm sea. Everything is drawn in text characters. I build AI automation and the full-stack systems around it."
-    return document(w, h, "Noor Mohammad Sowan", desc, css1 + css2, sun(c, sx, sy, sr, cw, ch) + man + water + words, defs)
+    words = "".join(
+        f'<g class="line" style="animation-delay:{n(3.2 + k * 0.45)}s"><text class="{v[0]}" x="{v[1]}" y="{v[2]}" font-size="{v[3]}" fill="{c["text"] if v[0] == "b" else c["muted"]}">{v[4]}</text></g>'
+        for k, v in enumerate(lines)
+    )
+    css3, clip = rise(sr, hz, sy, w)
+    loose, css4 = flecks(c, sx, sy, sr)
+    flock, css5 = birds(c, w, sy - sr * (0.3 if narrow else 0.35), 10 if narrow else 11)
+    sail, css6 = boat(c, w, hz + 2, 6 if narrow else 7)
+    css7 = ".line { animation: line 1.4s ease-out backwards; } @keyframes line { from { opacity: 0; transform: translateY(8px); } }"
+    sky = f'<g clip-path="url(#sky)">{sun(c, sx, sy, sr, cw, ch)}</g>' + loose + flock + sail
+    desc = "A portrait of Sowan in sunglasses, smiling, in front of a red sun that rises from a calm sea. Birds cross the sky and a small boat passes. Everything is drawn in text characters. I build AI automation and the full-stack systems around it."
+    css = "\n".join((css1, css2, css3, css4, css5, css6, css7))
+    return document(w, h, "Noor Mohammad Sowan", desc, css, sky + man + water + words, defs + clip)
 
 
 def tide(theme, narrow):
