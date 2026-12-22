@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turns a photo into the character grid the hero draws (tools/portrait.txt).
+"""Turns a photo into the character grid the scene draws (tools/portrait.txt).
 
     python3 tools/build_portrait.py photo.jpg mask.png
 
@@ -16,7 +16,7 @@ from PIL import Image, ImageFilter
 
 OUT = pathlib.Path(__file__).resolve().parent / "portrait.txt"
 COLS, ROWS = 190, 110
-CELL = 3.0 / 5.0  # width / height of one character cell in the hero
+CELL = 3.0 / 5.0  # width / height of one character cell in the scene
 CENTRE_X, TOP, WIDTH = 0.565, 0.415, 0.372  # crop, as fractions of the photo
 RAMP = " .:;+ixoaXO#%@"
 
